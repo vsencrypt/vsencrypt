@@ -29,6 +29,10 @@ jobs:
     - name: Check env
       run: env
 
+    - name: Add msbuild to PATH
+      if: runner.os == 'Windows'
+      uses: microsoft/setup-msbuild@v3
+
     - name: Build and test
       run: ./scripts/ci.sh
       shell: bash
