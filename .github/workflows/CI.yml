@@ -31,6 +31,8 @@ jobs:
     - name: Add msbuild to PATH
       if: runner.os == 'Windows'
       uses: microsoft/setup-msbuild@v3
+      with:
+        vs-version: '12.0'
 
     - name: Check env
       run: env
