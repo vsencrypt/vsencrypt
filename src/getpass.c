@@ -2,7 +2,7 @@
 #include <string.h>
 #include "getpass.h"
 
-#if _MSC_VER
+#if defined(_MSC_VER) || defined(_WIN32) || defined(_WIN64)
 
 #include <Windows.h>
 
