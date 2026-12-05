@@ -7,9 +7,9 @@ echo "ci: PATH=$PATH"
 if [[ $RUNNER_OS == 'Windows' ]]; then
   df
   which MSBuild.exe
-  which cl.exe
-  #find / -name "MsBuild.exe"
-  #find / -name "cl.exe"
+  # /c/Program Files/Microsoft Visual Studio/18/Enterprise/MSBuild/Current/Bin/MSBuild.exe
+  which cl.exe || true
+
   MSBuild.exe -target:Build -property:Configuration=Debug   -property:Platform=Win32
   MSBuild.exe -target:Build -property:Configuration=Release -property:Platform=Win32
   MSBuild.exe -target:Build -property:Configuration=Debug   -property:Platform=x64
