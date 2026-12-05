@@ -6,12 +6,14 @@ echo "ci: PATH=$PATH"
 
 if [[ $RUNNER_OS == 'Windows' ]]; then
   df
+  which MSBuild.exe
+  which cl.exe
   #find / -name "MsBuild.exe"
   #find / -name "cl.exe"
-  msbuild /target:Build /p:Configuration=Debug   /p:Platform=Win32
-  msbuild /target:Build /p:Configuration=Release /p:Platform=Win32
-  msbuild /target:Build /p:Configuration=Debug   /p:Platform=x64
-  msbuild /target:Build /p:Configuration=Release /p:Platform=x64
+  MSBuild.exe /target:Build /p:Configuration=Debug   /p:Platform=Win32
+  MSBuild.exe /target:Build /p:Configuration=Release /p:Platform=Win32
+  MSBuild.exe /target:Build /p:Configuration=Debug   /p:Platform=x64
+  MSBuild.exe /target:Build /p:Configuration=Release /p:Platform=x64
   find .
   uname -s
 
