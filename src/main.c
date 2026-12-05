@@ -310,7 +310,7 @@ static char *derive_outfile(int mode, const char *infile)
 /* Create a single directory level. Returns 0 on success or if already exists. */
 static int make_dir(const char *path)
 {
-#if _MSC_VER
+#if defined(_MSC_VER) || defined(_WIN32) || defined(_WIN64)
     if (CreateDirectoryA(path, NULL) || GetLastError() == ERROR_ALREADY_EXISTS)
         return 0;
     return -1;
