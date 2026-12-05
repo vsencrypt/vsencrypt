@@ -4,7 +4,7 @@ echo "ci: pwd=$(pwd)"
 echo "ci: RUNNER_OS=$RUNNER_OS"
 echo "ci: PATH=$PATH"
 
-if [[ $RUNNER_OS == 'Windows' ]]; then
+if [[ $RUNNER_OS == 'X-Windows' ]]; then
   df
   which MSBuild.exe
   # /c/Program Files/Microsoft Visual Studio/18/Enterprise/MSBuild/Current/Bin/MSBuild.exe
