@@ -6,7 +6,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include <errno.h>
-#if _MSC_VER
+#if defined(_MSC_VER) || defined(_WIN32) || defined(_WIN64)
 #include <Windows.h>
 #else
 #include <dirent.h>
@@ -343,7 +343,7 @@ static int run_on_file(int mode, int cipher,
 
     if (ret == 0)
     {
-#if _MSC_VER
+#if defined(_MSC_VER) || defined(_WIN32) || defined(_WIN64)
         struct stat stat_buf;
         if (stat(outfile, &stat_buf) == 0)
             unlink(outfile);
@@ -381,7 +381,7 @@ static int process_folder(int mode, int cipher,
 {
     int any_error = 0;
 
-#if _MSC_VER
+#if defined(_MSC_VER) || defined(_WIN32) || defined(_WIN64)
     char pattern[MAX_PATH];
     snprintf(pattern, sizeof(pattern), "%s\\*", infolder);
 
