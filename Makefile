@@ -8,6 +8,10 @@ SRC = $(MAIN_SRC) $(AES_SRC) $(ARGON2_SRC) $(SALSA20_SRC) $(CHACHA20_SRC)
 INCLUDES=-Isrc/argon2/include -Isrc/argon2/src/blake2
 CFLAGS = -Wall -g -O3 $(INCLUDES)
 LDFLAGS = -lpthread
+ifeq ($(OS),Windows_NT)
+    LDFLAGS += -lbcrypt
+endif
+
 TARGET = vsencrypt
 AES_TEST = aes_test
 
