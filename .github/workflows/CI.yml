@@ -28,12 +28,12 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    - name: Check env
-      run: env
-
     - name: Add msbuild to PATH
       if: runner.os == 'Windows'
       uses: microsoft/setup-msbuild@v3
+
+    - name: Check env
+      run: env
 
     - name: Build and test
       run: ./scripts/ci.sh

@@ -2,6 +2,7 @@
 
 echo "ci: pwd=$(pwd)"
 echo "ci: RUNNER_OS=$RUNNER_OS"
+echo "ci: PATH=$PATH"
 
 if [[ $RUNNER_OS == 'Windows' ]]; then
   df
