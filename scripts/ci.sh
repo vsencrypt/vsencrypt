@@ -1,5 +1,8 @@
 #!/bin/bash
 
+echo "ci: pwd=$(pwd)"
+echo "ci: RUNNER_OS=$RUNNER_OS"
+
 if [[ $RUNNER_OS == 'Windows' ]]; then
   df
   #find / -name "MsBuild.exe"
