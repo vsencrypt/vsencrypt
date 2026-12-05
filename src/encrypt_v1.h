@@ -18,8 +18,4 @@ void vse_calculate_mac_v1(const vse_header_v1_t *header,
                           const uint8_t *key,       // size: KEY_LEN
                           uint8_t *mac);            // output
 
-int vse_encrypt_file_v1(int cipher,
-                        const char *password, size_t password_nbytes,
-                        const char *infile, const char *outfile);
-
 #endif

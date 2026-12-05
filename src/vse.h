@@ -33,6 +33,47 @@ typedef struct vse_header_v1
 
 #define FILE_HEADER_LEN (sizeof(vse_header_v1_t) / sizeof(char))
 
+/*
+ * Version 2 file format.
+ *
+ * The header is serialized as little-endian bytes with a fixed layout.
+ * The tag covers the first V2_HEADER_MAC_LEN header bytes and the whole
+ * ciphertext. The tag field is not part of the MAC input.
+ */
+#define V2_VERSION 2
+#define V2_KDF_ARGON2ID 1
+
+#define V2_SALT_LEN 32
+#define V2_NONCE_LEN 32
+#define V2_TAG_LEN 32
+#define V2_SUBKEY_LEN 32
+
+#define V2_HEADER_MAC_LEN 80
+#define V2_HEADER_LEN 112
+
+#define V2_ARGON2_TIME_COST 3
+#define V2_ARGON2_MEMORY_COST (64u * 1024u) /* KiB, 64 MiB */
+#define V2_ARGON2_PARALLELISM 4
+
+#define V2_ARGON2_MIN_MEMORY_COST (8u * 1024u)   /* KiB, 8 MiB */
+#define V2_ARGON2_MAX_MEMORY_COST (256u * 1024u) /* KiB, 256 MiB */
+#define V2_ARGON2_MAX_TIME_COST 16
+#define V2_ARGON2_MAX_PARALLELISM 64
+
+typedef struct vse_header_v2
+{
+    uint8_t version;      /* V2_VERSION */
+    uint8_t cipher;       /* CIPHER_* id */
+    uint8_t kdf;          /* V2_KDF_ARGON2ID */
+    uint8_t reserved;     /* must be 0 */
+    uint32_t time_cost;   /* Argon2 passes */
+    uint32_t memory_cost; /* Argon2 memory in KiB */
+    uint32_t parallelism; /* Argon2 lanes */
+    uint8_t salt[V2_SALT_LEN];
+    uint8_t nonce[V2_NONCE_LEN];
+    uint8_t tag[V2_TAG_LEN];
+} vse_header_v2_t;
+
 void vse_print_error(const char *fmt, ...);
 
 typedef struct vse_cipher

@@ -9,3 +9,6 @@ Release/
 Debug/
 /tmp
 /vsencrypt
+
+# test binary
+/aes_test

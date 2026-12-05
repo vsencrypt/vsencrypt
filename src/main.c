@@ -4,7 +4,6 @@
 #include <stdarg.h>
 #include <sys/stat.h>
 #include <errno.h>
-#include <assert.h>
 #if _MSC_VER
 #include <Windows.h>
 #else
@@ -15,10 +14,13 @@
 #include "getpass.h"
 #include "error.h"
 #include "crypto_random.h"
+#include "crypto_util.h"
 #include "encrypt_v1.h"
 #include "decrypt_v1.h"
+#include "encrypt_v2.h"
+#include "decrypt_v2.h"
 
-#define VERSION "1.0.1"
+#define VERSION "2.0.0"
 
 static int g_quiet = 0;
 
@@ -37,66 +39,76 @@ static int vse_decrypt_file(const char *password, size_t password_nbytes,
     int ret = 0;
     FILE *fp_in = NULL;
     FILE *fp_out = NULL;
+    struct stat buf;
+    uint8_t version = 0;
+    off_t min_size = 0;
 
-    do
+    if (stat(infile, &buf) != 0)
     {
-        struct stat buf;
-        if (stat(infile, &buf) != 0)
-        {
-            vse_print_error("Error: Failed to stat file %s: %s\n", infile, strerror(errno));
-            ret = ERR_DECRYPT_FILE_FAILED_TO_STAT_INPUT_FILE;
-            break;
-        }
+        vse_print_error("Error: Failed to stat file %s: %s\n", infile, strerror(errno));
+        return ERR_DECRYPT_FILE_FAILED_TO_STAT_INPUT_FILE;
+    }
 
-        if (buf.st_size < (off_t)(1 + FILE_HEADER_LEN))
-        {
-            vse_print_error("Error: File too small to decrypted: %s\n", infile);
-            ret = ERR_DECRYPT_FILE_INPUT_FILE_SIZE_TOO_SMALL;
-            break;
-        }
+    if (buf.st_size < 2)
+    {
+        vse_print_error("Error: File too small to decrypt: %s\n", infile);
+        return ERR_DECRYPT_FILE_INPUT_FILE_SIZE_TOO_SMALL;
+    }
 
-        fp_in = fopen(infile, "rb");
-        if (fp_in == NULL)
-        {
-            vse_print_error("Error: Failed to open file %s for read\n", infile);
-            ret = ERR_DECRYPT_FILE_FAILED_TO_OPEN_INPUT_FILE;
-            break;
-        }
+    fp_in = fopen(infile, "rb");
+    if (fp_in == NULL)
+    {
+        vse_print_error("Error: Failed to open file %s for read\n", infile);
+        return ERR_DECRYPT_FILE_FAILED_TO_OPEN_INPUT_FILE;
+    }
 
-        uint8_t version = 0;
-        if (fread(&version, 1, 1, fp_in) != 1)
-        {
-            vse_print_error("Error: Failed to read 1st byte of file %s\n", infile);
-            ret = ERR_DECRYPT_FILE_FAILED_TO_OPEN_INPUT_FILE;
-            break;
-        }
+    if (fread(&version, 1, 1, fp_in) != 1)
+    {
+        vse_print_error("Error: Failed to read 1st byte of file %s\n", infile);
+        ret = ERR_DECRYPT_FILE_FAILED_TO_OPEN_INPUT_FILE;
+        goto cleanup;
+    }
 
-        if (version != 1)
-        {
-            vse_print_error("Error: Invalid version %d\n", version);
-            ret = ERR_DECRYPT_FILE_INVALID_VERSION;
-            break;
-        }
+    if (version == 1)
+    {
+        min_size = (off_t)(1 + FILE_HEADER_LEN);
+    }
+    else if (version == V2_VERSION)
+    {
+        min_size = (off_t)V2_HEADER_LEN;
+    }
+    else
+    {
+        vse_print_error("Error: Invalid version %d\n", version);
+        ret = ERR_DECRYPT_FILE_INVALID_VERSION;
+        goto cleanup;
+    }
 
-        fp_out = fopen(outfile, "wb");
-        if (fp_out == NULL)
-        {
-            vse_print_error("Error: Failed to open file %s for write\n", outfile);
-            ret = ERR_DECRYPT_FILE_FAILED_TO_OPEN_OUTPUT_FILE;
-            break;
-        }
+    if (buf.st_size < min_size)
+    {
+        vse_print_error("Error: File too small to decrypt: %s\n", infile);
+        ret = ERR_DECRYPT_FILE_INPUT_FILE_SIZE_TOO_SMALL;
+        goto cleanup;
+    }
 
-        switch (version)
-        {
-        case 1:
-            ret = vse_decrypt_file_v1(password, password_nbytes, fp_in, fp_out);
-            break;
-        default:
-            assert(!"BUG: un-handled version");
-        }
+    fp_out = fopen(outfile, "wb");
+    if (fp_out == NULL)
+    {
+        vse_print_error("Error: Failed to open file %s for write\n", outfile);
+        ret = ERR_DECRYPT_FILE_FAILED_TO_OPEN_OUTPUT_FILE;
+        goto cleanup;
+    }
 
-    } while (0);
+    if (version == 1)
+    {
+        ret = vse_decrypt_file_v1(password, password_nbytes, fp_in, fp_out);
+    }
+    else
+    {
+        ret = vse_decrypt_file_v2(password, password_nbytes, fp_in, fp_out);
+    }
 
+cleanup:
     if (fp_in != NULL)
     {
         fclose(fp_in);
@@ -104,7 +116,16 @@ static int vse_decrypt_file(const char *password, size_t password_nbytes,
 
     if (fp_out != NULL)
     {
-        fclose(fp_out);
+        if (vse_flush_and_sync_output(fp_out) != 0 && ret == 0)
+        {
+            vse_print_error("Error: Failed to flush the output file: %s\n", strerror(errno));
+            ret = ERR_DECRYPT_FILE_FAILED_TO_CLOSE_OUTPUT_FILE;
+        }
+        if (fclose(fp_out) != 0 && ret == 0)
+        {
+            vse_print_error("Error: Failed to close the output file: %s\n", strerror(errno));
+            ret = ERR_DECRYPT_FILE_FAILED_TO_CLOSE_OUTPUT_FILE;
+        }
     }
 
     return ret;
@@ -115,9 +136,11 @@ static void vse_usage(const char *argv0)
     printf("NAME\n");
     printf("  %s -- Very secure file encryption.\n\n", argv0);
     printf("SYNOPSIS\n");
-    printf("  %s [-h] [-v] [-q] [-f] [-D] -e|-d [-a cipher] -i infile|infolder [-o outfile|outfolder] [-p password]\n\n", argv0);
+    printf("  %s [-h] [-v] [-q] [-f] [-D] -e|-d [-c cipher] -i infile|infolder [-o outfile|outfolder] [-p password]\n\n", argv0);
     printf("DESCRIPTION\n");
     printf("  Use very strong cipher to encrypt/decrypt file.\n\n");
+    printf("  New files use the version 2 format. The tool also decrypts version 1\n");
+    printf("  files for backward compatibility.\n\n");
     printf("  The following options are available:\n\n");
     printf("  -h Help.\n\n");
     printf("  -v Show version.\n\n");
@@ -126,7 +149,8 @@ static void vse_usage(const char *argv0)
     printf("  -D Delete input file if encrypt/decrypt success.\n\n");
     printf("  -e Encryption.\n\n");
     printf("  -d Decryption.\n\n");
-    printf("  -a Encryption cipher, used in encryption mode(-e) only.\n\n");
+    printf("  -c Encryption cipher, used in encryption mode(-e) only.\n");
+    printf("     -a is an alias for -c.\n\n");
     printf("     Available ciphers:\n\n");
     printf("     chacha20         256bit, faster than AES 256.\n");
     printf("     salsa20          256bit, faster than AES 256.\n");
@@ -142,7 +166,9 @@ static void vse_usage(const char *argv0)
     printf("                          (folder mode). In folder mode the directory tree is\n");
     printf("                          mirrored; the folder is created if it does not exist.\n");
     printf("                          Omit to process files in-place.\n\n");
-    printf("  -p Password.\n\n");
+    printf("  -p Password. This is convenient but unsafe: other users can see the\n");
+    printf("     password in the process list. Omit -p and type the password at the\n");
+    printf("     prompt for normal use.\n\n");
     printf("EXAMPLES\n");
     printf("  Encryption:\n");
     printf("  %s -e -i foo.jpg -o foo.jpg.vse -p secret123\n", argv0);
@@ -196,17 +222,28 @@ static int vse_parse_cipher(const char *cipher_name)
     return cipher;
 }
 
-static const char *gen_tmp_filename(const char *path)
+static char *gen_tmp_filename(const char *path)
 {
-    uint8_t random_buf[4] = {0};
-    char buf[10] = {0};
-    crypto_random(random_buf, 4);
+    uint8_t random_buf[8] = {0};
+    char hex_buf[17] = {0};
+    char *ret;
 
-    char *ret = calloc(strlen(path) + 10, 1);
+    if (crypto_random(random_buf, sizeof(random_buf)) != 0)
+    {
+        return NULL;
+    }
+
+    ret = calloc(strlen(path) + 1 + sizeof(hex_buf), 1);
+    if (ret == NULL)
+    {
+        return NULL;
+    }
+
     strcpy(ret, path);
     strcat(ret, ".");
-    strcat(ret, hexdump(random_buf, 4, buf));
+    strcat(ret, hexdump(random_buf, sizeof(random_buf), hex_buf));
 
+    vse_secure_zero(random_buf, sizeof(random_buf));
     return ret;
 }
 
@@ -286,25 +323,33 @@ static int run_on_file(int mode, int cipher,
                        const char *infile, const char *outfile,
                        int delete_infile)
 {
-    const char *tmp_outfile = gen_tmp_filename(outfile);
+    char *tmp_outfile = gen_tmp_filename(outfile);
     int ret;
 
+    if (tmp_outfile == NULL)
+    {
+        vse_print_error("Error: Failed to generate a temporary output filename.\n");
+        return ERR_MAIN_RANDOM_FAILED;
+    }
+
     if (mode == MODE_ENCRYPT)
-        ret = vse_encrypt_file_v1(cipher, password, password_nbytes, infile, tmp_outfile);
+        ret = vse_encrypt_file_v2(cipher, password, password_nbytes, infile, tmp_outfile);
     else
         ret = vse_decrypt_file(password, password_nbytes, infile, tmp_outfile);
 
     if (ret == 0)
     {
+#if _MSC_VER
         struct stat stat_buf;
         if (stat(outfile, &stat_buf) == 0)
             unlink(outfile);
+#endif
 
-        ret = rename(tmp_outfile, outfile);
-        if (ret != 0)
+        if (rename(tmp_outfile, outfile) != 0)
         {
             vse_print_error("Error: Failed to rename output file: %s\n", strerror(errno));
             unlink(tmp_outfile);
+            ret = ERR_MAIN_RENAME_FAILED;
         }
     }
     else
@@ -312,7 +357,7 @@ static int run_on_file(int mode, int cipher,
         unlink(tmp_outfile);
     }
 
-    free((void *)tmp_outfile);
+    free(tmp_outfile);
 
     if (ret == 0 && delete_infile)
         unlink(infile);
@@ -552,22 +597,26 @@ int main(int argc, char *argv[])
     int force_override_outfile = 0;
     int delete_infile = 0;
     const char *password = NULL;
+    int password_owned = 0;
     char *infile = NULL;
     char *outfile = NULL;
     size_t password_nbytes = 0;
+    struct stat infile_stat;
 
     opterr = 0; // do not allow getopt() print any error.
 
-    while ((opt = getopt(argc, argv, "hvqfDedc:p:i:o:")) != -1)
+    while ((opt = getopt(argc, argv, "hvqfDeda:c:p:i:o:")) != -1)
     {
         switch (opt)
         {
         case 'h':
             vse_usage(argv[0]);
-            return 0;
+            ret = 0;
+            goto cleanup;
         case 'v':
             printf("version: %s\n", VERSION);
-            return 0;
+            ret = 0;
+            goto cleanup;
         case 'q':
             // quiet mode, no error print.
             // Use exit code to determine encrypt/decrypt success/failure
@@ -586,22 +635,37 @@ int main(int argc, char *argv[])
             mode = MODE_DECRYPT;
             break;
         case 'c':
+        case 'a':
             cipher = vse_parse_cipher(optarg);
             break;
         case 'i':
+            free(infile);
             infile = strdup(optarg);
             break;
         case 'o':
+            free(outfile);
             outfile = strdup(optarg);
             break;
         case 'p':
+            if (password_owned && password != NULL)
+            {
+                vse_secure_zero((void *)password, strlen(password));
+                free((void *)password);
+            }
             password = strdup(optarg);
-            password_nbytes = strlen(password);
+            password_owned = 1;
+            password_nbytes = (password != NULL) ? strlen(password) : 0;
+            if (optarg != NULL)
+            {
+                /* Best effort: hide the secret from later process-list reads. */
+                vse_secure_zero(optarg, strlen(optarg));
+            }
             break;
         default: /* '?' */
             vse_print_error("Error: Illegal option \"-%c\".\n", optopt);
             vse_print_error("       Use \"%s -h\" to see all available options.\n", argv[0]);
-            exit(EXIT_FAILURE);
+            ret = 1;
+            goto cleanup;
         }
     }
 
@@ -609,25 +673,27 @@ int main(int argc, char *argv[])
     {
         vse_print_error("Error: Missing -e or -d.\n");
         vse_usage(argv[0]);
-        return 1;
+        ret = 1;
+        goto cleanup;
     }
 
     if (mode == MODE_ENCRYPT && cipher == CIPHER_UNKNOWN)
     {
         vse_print_error("Error: Invalid cipher.\n");
         vse_usage(argv[0]);
-        return 1;
+        ret = 1;
+        goto cleanup;
     }
 
     if (infile == NULL)
     {
         vse_print_error("Error: Missing -i\n");
         vse_usage(argv[0]);
-        return 1;
+        ret = 1;
+        goto cleanup;
     }
 
     // Folder mode: process recursively.
-    struct stat infile_stat;
     if (stat(infile, &infile_stat) == 0 && S_ISDIR(infile_stat.st_mode))
     {
         const char *outfolder = outfile;
@@ -640,7 +706,8 @@ int main(int argc, char *argv[])
                 if (!S_ISDIR(out_stat.st_mode))
                 {
                     vse_print_error("Error: -o %s already exists and is not a folder\n", outfolder);
-                    return 1;
+                    ret = 1;
+                    goto cleanup;
                 }
                 // exists and is a directory: OK
             }
@@ -650,7 +717,8 @@ int main(int argc, char *argv[])
                 {
                     vse_print_error("Error: Failed to create output folder %s: %s\n",
                                     outfolder, strerror(errno));
-                    return 1;
+                    ret = 1;
+                    goto cleanup;
                 }
             }
         }
@@ -658,11 +726,26 @@ int main(int argc, char *argv[])
         if (password == NULL)
         {
             password = getpass("Password: ");
-            password_nbytes = strlen(password);
+            password_nbytes = (password != NULL) ? strlen(password) : 0;
         }
 
-        return process_folder(mode, cipher, password, password_nbytes,
-                              infile, outfolder, force_override_outfile, delete_infile);
+        if (password == NULL)
+        {
+            vse_print_error("Error: Failed to read the password. Is a terminal available?\n");
+            ret = ERR_MAIN_PASSWORD_READ_FAILED;
+            goto cleanup;
+        }
+
+        if (mode == MODE_ENCRYPT && password_nbytes == 0)
+        {
+            vse_print_error("Error: Empty password is not allowed for encryption.\n");
+            ret = ERR_MAIN_EMPTY_PASSWORD;
+            goto cleanup;
+        }
+
+        ret = process_folder(mode, cipher, password, password_nbytes,
+                             infile, outfolder, force_override_outfile, delete_infile);
+        goto cleanup;
     }
 
     // Single-file mode.
@@ -673,7 +756,8 @@ int main(int argc, char *argv[])
         {
             vse_print_error("Error: missing -o\n");
             vse_usage(argv[0]);
-            return 1;
+            ret = 1;
+            goto cleanup;
         }
     }
 
@@ -681,17 +765,44 @@ int main(int argc, char *argv[])
     if (force_override_outfile == 0 && stat(outfile, &stat_buf) == 0)
     {
         vse_print_error("Error: output file %s already exist. Use -f to force override it.\n", outfile);
-        return ERR_MAIN_OUTPUT_FILE_ALREADY_EXIST;
+        ret = ERR_MAIN_OUTPUT_FILE_ALREADY_EXIST;
+        goto cleanup;
     }
 
     if (password == NULL)
     {
         password = getpass("Password: ");
-        password_nbytes = strlen(password);
+        password_nbytes = (password != NULL) ? strlen(password) : 0;
+    }
+
+    if (password == NULL)
+    {
+        vse_print_error("Error: Failed to read the password. Is a terminal available?\n");
+        ret = ERR_MAIN_PASSWORD_READ_FAILED;
+        goto cleanup;
+    }
+
+    if (mode == MODE_ENCRYPT && password_nbytes == 0)
+    {
+        vse_print_error("Error: Empty password is not allowed for encryption.\n");
+        ret = ERR_MAIN_EMPTY_PASSWORD;
+        goto cleanup;
     }
 
     ret = run_on_file(mode, cipher, password, password_nbytes,
                       infile, outfile, delete_infile);
+
+cleanup:
+    if (password != NULL)
+    {
+        vse_secure_zero((void *)password, strlen(password));
+    }
+    if (password_owned)
+    {
+        free((void *)password);
+    }
+    free(infile);
+    free(outfile);
 
     return ret;
 }

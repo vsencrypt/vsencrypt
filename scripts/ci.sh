@@ -10,6 +10,17 @@ if [[ $RUNNER_OS == 'Windows' ]]; then
   msbuild /target:Build /p:Configuration=Release /p:Platform=x64
   find .
   uname -s
+
+  exe=$(find . -name "vsencrypt.exe" | head -n 1)
+  if [ -z "$exe" ]; then
+    echo "Error: vsencrypt.exe not found"
+    exit 1
+  fi
+  printf 'ci smoke test' > ci_smoke.txt
+  "$exe" -e -i ci_smoke.txt -o ci_smoke.vse -p secret123 -f || exit 1
+  "$exe" -d -i ci_smoke.vse -o ci_smoke.out -p secret123 -f || exit 1
+  cmp ci_smoke.txt ci_smoke.out || exit 1
+  rm -f ci_smoke.txt ci_smoke.vse ci_smoke.out
 else
   # Linux or mac
   make

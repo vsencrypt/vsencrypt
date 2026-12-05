@@ -92,6 +92,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <Version>
       </Version>
@@ -113,6 +114,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <Version>
       </Version>
@@ -132,6 +134,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
@@ -153,6 +156,7 @@
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
+      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
@@ -171,9 +175,13 @@
     <ClCompile Include="src\chacha\chacha.c" />
     <ClCompile Include="src\chacha\chachapoly_aead.c" />
     <ClCompile Include="src\chacha\poly1305.c" />
+    <ClCompile Include="src\cipher.c" />
     <ClCompile Include="src\crypto_random.c" />
+    <ClCompile Include="src\crypto_util.c" />
     <ClCompile Include="src\decrypt_v1.c" />
+    <ClCompile Include="src\decrypt_v2.c" />
     <ClCompile Include="src\encrypt_v1.c" />
+    <ClCompile Include="src\encrypt_v2.c" />
     <ClCompile Include="src\getopt.c" />
     <ClCompile Include="src\getpass.c" />
     <ClCompile Include="src\hexdump.c" />
@@ -193,9 +201,13 @@
     <ClInclude Include="src\chacha\chacha.h" />
     <ClInclude Include="src\chacha\chachapoly_aead.h" />
     <ClInclude Include="src\chacha\poly1305.h" />
+    <ClInclude Include="src\cipher.h" />
     <ClInclude Include="src\crypto_random.h" />
+    <ClInclude Include="src\crypto_util.h" />
     <ClInclude Include="src\decrypt_v1.h" />
+    <ClInclude Include="src\decrypt_v2.h" />
     <ClInclude Include="src\encrypt_v1.h" />
+    <ClInclude Include="src\encrypt_v2.h" />
     <ClInclude Include="src\error.h" />
     <ClInclude Include="src\getopt.h" />
     <ClInclude Include="src\getpass.h" />

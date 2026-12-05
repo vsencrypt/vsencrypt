@@ -3,11 +3,11 @@
 
 #include <stdlib.h>
 
-/**
- * Generate crypto random.
+/*
+ * Fill the buffer with cryptographically secure random bytes.
  *
- * used this function to generate iv, salt etc.
+ * Return 0 on success and -1 on failure. The caller must stop on failure.
  */
-void crypto_random(void *buf, size_t nbytes);
+int crypto_random(void *buf, size_t nbytes);
 
 #endif

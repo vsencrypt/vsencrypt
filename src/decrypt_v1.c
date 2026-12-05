@@ -3,6 +3,7 @@
 #include "vse.h"
 #include "decrypt_v1.h"
 #include "encrypt_v1.h"
+#include "crypto_util.h"
 #include "argon2/src/blake2/blake2.h"
 #include "hexdump.h"
 #include "chacha/poly1305.h"
@@ -47,7 +48,7 @@ static int vse_verify_mac(const vse_header_v1_t *header,
     // printf("dec: header.mac: %s\n", hexdump(header->mac, 16, hex_out));
     // printf("dec: mac: %s\n", hexdump(mac, 16, hex_out));
 
-    if (memcmp(mac, header->mac, MAC_LEN) != 0)
+    if (vse_consttime_memcmp(mac, header->mac, MAC_LEN) != 0)
     {
         vse_print_error("Error: Invalid password\n");
         return ERR_DECRYPT_V1_INVALID_PASSWORD;
@@ -75,13 +76,19 @@ int vse_decrypt_file_v1(const char *password, size_t password_nbytes,
         return ERR_DECRYPT_V1_FAIL_TO_READ_FILE_HEADER;
     }
 
-    vse_gen_key_v1(header.salt, SALT_LEN,
-                   password, password_nbytes,
-                   KEY_LEN, key);
+    if (vse_gen_key_v1(header.salt, SALT_LEN,
+                       password, password_nbytes,
+                       KEY_LEN, key) != 0)
+    {
+        vse_print_error("Error: Failed to derive the key.\n");
+        vse_secure_zero(key, sizeof(key));
+        return ERR_DECRYPT_V1_KDF_FAILED;
+    }
 
     ret = vse_verify_mac(&header, key, fp_in);
     if (ret != 0)
     {
+        vse_secure_zero(key, sizeof(key));
         return ret;
     }
 
@@ -92,5 +99,6 @@ int vse_decrypt_file_v1(const char *password, size_t password_nbytes,
                               fp_in, fp_out,
                               file_hash, FILE_HASH_LEN);
 
+    vse_secure_zero(key, sizeof(key));
     return ret;
 }
