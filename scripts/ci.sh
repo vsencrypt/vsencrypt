@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/bash -e
 
 echo "ci: pwd=$(pwd)"
 echo "ci: RUNNER_OS=$RUNNER_OS"
@@ -10,10 +10,10 @@ if [[ $RUNNER_OS == 'Windows' ]]; then
   which cl.exe
   #find / -name "MsBuild.exe"
   #find / -name "cl.exe"
-  MSBuild.exe /target:Build /p:Configuration=Debug   /p:Platform=Win32
-  MSBuild.exe /target:Build /p:Configuration=Release /p:Platform=Win32
-  MSBuild.exe /target:Build /p:Configuration=Debug   /p:Platform=x64
-  MSBuild.exe /target:Build /p:Configuration=Release /p:Platform=x64
+  MSBuild.exe -target:Build -property:Configuration=Debug   -property:Platform=Win32
+  MSBuild.exe -target:Build -property:Configuration=Release -property:Platform=Win32
+  MSBuild.exe -target:Build -property:Configuration=Debug   -property:Platform=x64
+  MSBuild.exe -target:Build -property:Configuration=Release -property:Platform=x64
   find .
   uname -s
 
