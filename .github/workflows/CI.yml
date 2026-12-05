@@ -31,4 +31,5 @@ jobs:
 
     - name: Build and test
       run: ./scripts/ci.sh
+      shell: bash
 
