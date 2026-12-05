@@ -3,6 +3,8 @@
 #include <string.h>
 #include <stdarg.h>
 #include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
 #include <errno.h>
 #if _MSC_VER
 #include <Windows.h>
@@ -43,23 +45,25 @@ static int vse_decrypt_file(const char *password, size_t password_nbytes,
     uint8_t version = 0;
     off_t min_size = 0;
 
-    if (stat(infile, &buf) != 0)
-    {
-        vse_print_error("Error: Failed to stat file %s: %s\n", infile, strerror(errno));
-        return ERR_DECRYPT_FILE_FAILED_TO_STAT_INPUT_FILE;
-    }
-
-    if (buf.st_size < 2)
-    {
-        vse_print_error("Error: File too small to decrypt: %s\n", infile);
-        return ERR_DECRYPT_FILE_INPUT_FILE_SIZE_TOO_SMALL;
-    }
-
     fp_in = fopen(infile, "rb");
     if (fp_in == NULL)
     {
         vse_print_error("Error: Failed to open file %s for read\n", infile);
         return ERR_DECRYPT_FILE_FAILED_TO_OPEN_INPUT_FILE;
+    }
+
+    if (fstat(fileno(fp_in), &buf) != 0)
+    {
+        vse_print_error("Error: Failed to stat file %s: %s\n", infile, strerror(errno));
+        ret = ERR_DECRYPT_FILE_FAILED_TO_STAT_INPUT_FILE;
+        goto cleanup;
+    }
+
+    if (buf.st_size < 2)
+    {
+        vse_print_error("Error: File too small to decrypt: %s\n", infile);
+        ret = ERR_DECRYPT_FILE_INPUT_FILE_SIZE_TOO_SMALL;
+        goto cleanup;
     }
 
     if (fread(&version, 1, 1, fp_in) != 1)
